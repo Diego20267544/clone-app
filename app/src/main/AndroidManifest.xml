@@ -11,6 +11,12 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
     <uses-permission android:name="com.samsung.android.samsungaccount.permission.ACCOUNT_MANAGER" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED"
+        android:minSdkVersion="34" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
 
 
     <application
@@ -45,6 +51,25 @@
         </activity>
         <activity android:name=".view.setting.SettingActivity" />
         <activity android:name=".view.vpn.VpnActivity" />
+        <activity android:name=".view.vpn.ServerListActivity" />
+
+        <!-- OpenVPN engine (free countries and .ovpn files): only Clone App uses it. -->
+        <service
+            android:name="de.blinkt.openvpn.core.OpenVPNService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted"
+            tools:replace="android:exported" />
+        <activity
+            android:name="de.blinkt.openvpn.LaunchVPN"
+            android:exported="false"
+            tools:replace="android:exported" />
+        <activity
+            android:name="de.blinkt.openvpn.DisconnectVPNActivity"
+            android:exported="false"
+            tools:replace="android:exported" />
+        <activity
+            android:name="de.blinkt.openvpn.VPNHelper"
+            tools:node="remove" />
         <activity android:name=".view.gms.GmsManagerActivity" />
         <activity android:name=".view.spoof.DeviceSpoofingActivity" />
         <activity

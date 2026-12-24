@@ -45,3 +45,9 @@
 # WireGuard (Clone App VPN)
 -keep class com.wireguard.** { *; }
 -dontwarn com.wireguard.**
+
+# OpenVPN engine (Clone App VPN countries)
+-keep class de.blinkt.openvpn.** { *; }
+-dontwarn de.blinkt.openvpn.**
+-keep class org.spongycastle.** { *; }
+-dontwarn org.spongycastle.**

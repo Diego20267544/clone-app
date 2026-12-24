@@ -13,6 +13,7 @@ import androidx.appcompat.widget.Toolbar
 import com.google.android.material.button.MaterialButton
 import com.onebitmonochrome.blacksbbox.R
 import com.onebitmonochrome.blacksbbox.network.vpn.CloneVpn
+import com.onebitmonochrome.blacksbbox.network.vpn.VpnChoice
 import com.onebitmonochrome.blacksbbox.view.base.BaseActivity
 import java.net.HttpURLConnection
 import java.net.URL
@@ -22,6 +23,8 @@ class VpnActivity : BaseActivity() {
     private lateinit var statusText: TextView
     private lateinit var connectButton: MaterialButton
     private lateinit var ipText: TextView
+    private lateinit var serverText: TextView
+    private lateinit var progressText: TextView
     private val listener: () -> Unit = { render() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,6 +44,19 @@ class VpnActivity : BaseActivity() {
         statusText = TextView(this).apply {
             textSize = 22f
             gravity = Gravity.CENTER
+        }
+        serverText = TextView(this).apply {
+            textSize = 16f
+            gravity = Gravity.CENTER
+        }
+        val changeButton = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            setText(R.string.vpn_change_server)
+            setOnClickListener { ServerListActivity.start(this@VpnActivity) }
+        }
+        progressText = TextView(this).apply {
+            textSize = 14f
+            gravity = Gravity.CENTER
+            alpha = 0.8f
         }
         connectButton = MaterialButton(this).apply {
             textSize = 18f
@@ -63,12 +79,17 @@ class VpnActivity : BaseActivity() {
         val wrap = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = pad
         }
+        body.addView(serverText, wrap)
+        body.addView(changeButton, LinearLayout.LayoutParams(wrap).apply { topMargin = (6 * dp).toInt() })
         body.addView(statusText, wrap)
+        body.addView(progressText, LinearLayout.LayoutParams(wrap).apply { topMargin = (6 * dp).toInt() })
         body.addView(connectButton, LinearLayout.LayoutParams(wrap).apply { height = (64 * dp).toInt() })
         body.addView(checkButton, LinearLayout.LayoutParams(wrap))
         body.addView(ipText, LinearLayout.LayoutParams(wrap))
         body.addView(note, LinearLayout.LayoutParams(wrap))
-        root.addView(body)
+        val scroll = android.widget.ScrollView(this)
+        scroll.addView(body)
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         setContentView(root)
         initToolbar(toolbar, R.string.vpn_title, true)
@@ -113,6 +134,14 @@ class VpnActivity : BaseActivity() {
     }
 
     private fun render() {
+        serverText.text = getString(R.string.vpn_server_label, VpnChoice.label(this))
+        val prog = CloneVpn.progress
+        val server = CloneVpn.serverLabel
+        progressText.text = when (CloneVpn.status) {
+            CloneVpn.Status.CONNECTING -> listOfNotNull(prog, server).joinToString("\n")
+            CloneVpn.Status.ON -> server ?: ""
+            else -> ""
+        }
         when (CloneVpn.status) {
             CloneVpn.Status.OFF -> {
                 statusText.setText(R.string.vpn_status_off)
@@ -147,7 +176,8 @@ class VpnActivity : BaseActivity() {
                 val lines = conn.inputStream.bufferedReader().use { it.readLines() }
                 conn.disconnect()
                 val map = lines.mapNotNull { l -> l.split("=", limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
-                getString(R.string.vpn_ip_result, map["ip"] ?: "?", map["loc"] ?: "?", map["warp"] ?: "off")
+                val loc = map["loc"] ?: "?"
+                getString(R.string.vpn_ip_result, map["ip"] ?: "?", VpnChoice.flag(loc) + " " + loc)
             } catch (e: Exception) {
                 getString(R.string.vpn_ip_failed)
             }

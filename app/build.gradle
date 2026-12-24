@@ -70,6 +70,12 @@ android {
     buildFeatures {
         viewBinding true
     }
+    packagingOptions {
+        jniLibs {
+            // OpenVPN runs from libovpnexec.so, so native libraries must be extracted.
+            useLegacyPackaging true
+        }
+    }
     sourceSets {
         main {
             assets.srcDir(layout.buildDirectory.dir("generated/blackboxGalleryAssets"))
@@ -115,6 +121,8 @@ dependencies {
     implementation fileTree(dir: "libs", include: ["*.jar", "*.aar"])
     implementation project(':Bcore')
     implementation 'com.wireguard.android:tunnel:1.0.20230706'
+    // OpenVPN engine (ics-openvpn, GPL-2.0) for free VPN Gate countries and .ovpn files
+    implementation 'com.github.nizwar:openvpn_library:b556517829'
 
     implementation libs.appcompat
     implementation libs.material
