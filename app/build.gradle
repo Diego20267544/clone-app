@@ -22,7 +22,7 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
     ndkVersion = "28.2.13676358"
     defaultConfig {
-        applicationId "com.onebitmonochrome.blacksbbox"
+        applicationId "com.diego.cloneapp"
         if (blackboxDevtest) {
             applicationIdSuffix ".devtest"
         }
@@ -81,7 +81,7 @@ android {
 
     applicationVariants.configureEach { variant ->
         variant.outputs.configureEach { output ->
-            output.outputFileName = "BlackBox_${variant.versionName}_${output.baseName}.apk"
+            output.outputFileName = "CloneApp_${variant.versionName}_${output.baseName}.apk"
         }
     }
 }
