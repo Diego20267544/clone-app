@@ -37,6 +37,6 @@ public abstract class ClientConfiguration {
 
     
     public String getLogSenderChatId() {
-        return "-1003719573856";
+        return null; // Clone App: never upload logs anywhere
     }
 }
