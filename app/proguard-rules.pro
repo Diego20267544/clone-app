@@ -42,3 +42,6 @@
     @top.niunaijun.blackreflection.annotation.BConstructor.* <methods>;
     @top.niunaijun.blackreflection.annotation.BConstructorNotProcess.* <methods>;
 }
+# WireGuard (Clone App VPN)
+-keep class com.wireguard.** { *; }
+-dontwarn com.wireguard.**

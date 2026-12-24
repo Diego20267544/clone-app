@@ -114,6 +114,7 @@ tasks.named("preBuild").configure {
 dependencies {
     implementation fileTree(dir: "libs", include: ["*.jar", "*.aar"])
     implementation project(':Bcore')
+    implementation 'com.wireguard.android:tunnel:1.0.20230706'
 
     implementation libs.appcompat
     implementation libs.material

@@ -34,6 +34,7 @@ import com.onebitmonochrome.blacksbbox.view.fake.FakeManagerActivity
 import com.onebitmonochrome.blacksbbox.view.gallery.BlackBoxGalleryActivity
 import com.onebitmonochrome.blacksbbox.view.list.ListActivity
 import com.onebitmonochrome.blacksbbox.view.spoof.DeviceSpoofingActivity
+import com.onebitmonochrome.blacksbbox.view.vpn.VpnActivity
 import com.onebitmonochrome.blacksbbox.view.setting.SettingActivity
 
 class MainActivity : LoadingActivity() {
@@ -851,6 +852,9 @@ class MainActivity : LoadingActivity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         try {
             when (item.itemId) {
+                R.id.clone_vpn -> {
+                    VpnActivity.start(this)
+                }
                 R.id.main_setting -> {
                     SettingActivity.start(this)
                 }

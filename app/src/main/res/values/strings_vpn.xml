@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vpn_menu">VPN</string>
+    <string name="vpn_title">Clone App VPN</string>
+    <string name="vpn_connect">Connect</string>
+    <string name="vpn_connecting">Connecting…</string>
+    <string name="vpn_disconnect">Disconnect</string>
+    <string name="vpn_try_again">Try again</string>
+    <string name="vpn_status_off">VPN is off</string>
+    <string name="vpn_status_connecting">Connecting to free WARP server…</string>
+    <string name="vpn_status_on">VPN is on 🔒</string>
+    <string name="vpn_status_error">Could not connect: %1$s</string>
+    <string name="vpn_permission_denied">VPN permission was not allowed</string>
+    <string name="vpn_check_ip">Check my IP</string>
+    <string name="vpn_checking">Checking…</string>
+    <string name="vpn_ip_result">IP: %1$s\nCountry: %2$s\nWARP: %3$s</string>
+    <string name="vpn_ip_failed">Could not check IP. Check your internet.</string>
+    <string name="vpn_note">Only Clone App and the apps you cloned inside it use this VPN. The rest of your phone is not affected.\n\nUses Cloudflare WARP (free). Country choice is coming in the next update.</string>
+</resources>
