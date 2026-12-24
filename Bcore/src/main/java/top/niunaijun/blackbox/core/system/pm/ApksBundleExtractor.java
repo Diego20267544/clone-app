@@ -58,6 +58,11 @@ final class ApksBundleExtractor {
             if (zipFile.size() > DEFAULT_LIMITS.maxArchiveEntries) {
                 return false;
             }
+            // A normal APK has its manifest at the root. Some APKs (like Google Play
+            // services) carry extra .apk files inside, so they are not bundles.
+            if (zipFile.getEntry("AndroidManifest.xml") != null) {
+                return false;
+            }
             Enumeration<? extends ZipEntry> entries = zipFile.entries();
             int apkCount = 0;
             while (entries.hasMoreElements()) {

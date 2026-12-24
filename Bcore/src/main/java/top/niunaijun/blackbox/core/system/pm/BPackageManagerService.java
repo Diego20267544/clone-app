@@ -1322,10 +1322,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 return result.installError("install source is null");
             }
 
-            if (ApksBundleExtractor.isBundle(stagedFile)) {
-                if (option.isFlag(InstallOption.FLAG_SYSTEM)) {
-                    return result.installError("Split APK bundles cannot be installed as system packages.");
-                }
+            if (!option.isFlag(InstallOption.FLAG_SYSTEM) && ApksBundleExtractor.isBundle(stagedFile)) {
                 extractedDir = new File(BEnvironment.getCacheDir(), "apks_" + UUID.randomUUID());
                 BzFileUtils.mkdirs(extractedDir);
 
