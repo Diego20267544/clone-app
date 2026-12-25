@@ -55,6 +55,17 @@ public class IPermissionManagerProxy extends BinderInvocationStub {
         }
     }
 
+    @top.niunaijun.blackbox.fake.hook.ProxyMethods({"checkPermission", "checkUidPermission"})
+    public static class CheckHostPermission extends top.niunaijun.blackbox.fake.hook.MethodHook {
+        @Override
+        protected Object hook(Object who, java.lang.reflect.Method method, Object[] args) throws Throwable {
+            if (top.niunaijun.blackbox.utils.HostPermissions.anyArgGranted(args)) {
+                return PackageManager.PERMISSION_GRANTED;
+            }
+            return method.invoke(who, args);
+        }
+    }
+
     @Override
     public boolean isBadEnv() {
         return false;

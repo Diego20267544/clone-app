@@ -31,12 +31,59 @@ public class SystemCallProvider extends ContentProvider {
     private boolean initSystem() {
         try {
             Slog.d(TAG, "Initializing BlackBox system...");
+            killOrphanClones();
             BlackBoxSystem.getSystem().startup();
             Slog.d(TAG, "BlackBox system initialized successfully");
+            keepCoreAlive();
             return true;
         } catch (Exception e) {
             Slog.e(TAG, "Failed to initialize BlackBox system", e);
             return false;
+        }
+    }
+
+    /**
+     * If this core process was frozen or killed by Android, cloned apps from the old
+     * session keep running without it. A relaunch then starts a second copy, which
+     * crashes (for example "Using WebView from more than one process"). The new core
+     * has no record of the old copies, so close them first.
+     */
+    private void killOrphanClones() {
+        try {
+            android.content.Context ctx = getContext();
+            if (ctx == null) return;
+            String prefix = ctx.getPackageName() + ":p";
+            android.app.ActivityManager am = (android.app.ActivityManager) ctx.getSystemService(android.content.Context.ACTIVITY_SERVICE);
+            if (am == null) return;
+            java.util.List<android.app.ActivityManager.RunningAppProcessInfo> list = am.getRunningAppProcesses();
+            if (list == null) return;
+            int me = android.os.Process.myPid();
+            for (android.app.ActivityManager.RunningAppProcessInfo info : list) {
+                if (info.pid == me || info.processName == null) continue;
+                if (info.processName.startsWith(prefix) && info.processName.substring(prefix.length()).matches("\\d+")) {
+                    Slog.w(TAG, "Closing orphan clone process " + info.processName + " pid " + info.pid);
+                    android.os.Process.killProcess(info.pid);
+                }
+            }
+        } catch (Throwable t) {
+            Slog.w(TAG, "Orphan cleanup failed: " + t.getMessage());
+        }
+    }
+
+    /** Run the core as a foreground service so Android does not freeze it while clones are open. */
+    private void keepCoreAlive() {
+        try {
+            android.content.Context ctx = getContext();
+            if (ctx == null) return;
+            android.content.Intent intent = new android.content.Intent(ctx, DaemonService.class);
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                ctx.startForegroundService(intent);
+            } else {
+                ctx.startService(intent);
+            }
+            Slog.d(TAG, "Core keep-alive service requested");
+        } catch (Throwable t) {
+            Slog.w(TAG, "Could not start core keep-alive service: " + t.getMessage());
         }
     }
 

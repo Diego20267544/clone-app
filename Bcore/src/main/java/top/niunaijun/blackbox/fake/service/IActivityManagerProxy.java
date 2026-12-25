@@ -960,6 +960,9 @@ public class IActivityManagerProxy extends ClassInvocationStub {
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             MethodParameterUtils.replaceLastUid(args);
             String permission = (String) args[0];
+            if (top.niunaijun.blackbox.utils.HostPermissions.isGranted(permission)) {
+                return PackageManager.PERMISSION_GRANTED;
+            }
             if (permission.equals(Manifest.permission.ACCOUNT_MANAGER)
                     || permission.equals(Manifest.permission.SEND_SMS)) {
                 return PackageManager.PERMISSION_GRANTED;
@@ -997,6 +1000,26 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                 || permission.equals("android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED")
                 || permission.equals("android.permission.FOREGROUND_SERVICE_PHONE_CALL")
                 || permission.equals("android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE");
+    }
+
+    // Android 15+ routes Context.checkPermission through this call instead of checkPermission.
+    @ProxyMethod("checkPermissionForDevice")
+    public static class checkPermissionForDevice extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            String permission = args != null && args.length > 0 && args[0] instanceof String ? (String) args[0] : null;
+            if (top.niunaijun.blackbox.utils.HostPermissions.isGranted(permission)
+                    || isAudioPermission(permission) || isStorageOrMediaPermission(permission)
+                    || Manifest.permission.ACCOUNT_MANAGER.equals(permission)) {
+                return PackageManager.PERMISSION_GRANTED;
+            }
+            // args: permission, pid, uid, deviceId - translate the clone's uid to Clone App's uid
+            if (args != null && args.length > 2 && args[2] instanceof Integer
+                    && (int) args[2] == BlackBoxCore.getBUid()) {
+                args[2] = BlackBoxCore.getHostUid();
+            }
+            return method.invoke(who, args);
+        }
     }
 
     @ProxyMethod("checkUriPermission")

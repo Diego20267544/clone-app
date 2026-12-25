@@ -51,8 +51,9 @@ public class DaemonService extends Service {
             
             if (BuildCompat.isOreo()) {
                 if (!startForegroundService()) {
-                    Log.w(TAG, "Failed to start foreground service, falling back to regular service");
-                    return START_STICKY;
+                    Log.w(TAG, "Failed to start foreground service, stopping to avoid a timeout crash");
+                    stopSelf();
+                    return START_NOT_STICKY;
                 }
             }
             
@@ -119,8 +120,8 @@ public class DaemonService extends Service {
     private Notification createNotification() {
         try {
             NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle("BlackBox Core")
-                .setContentText("Core services are running")
+                .setContentTitle("Clone App")
+                .setContentText("Keeping your cloned apps running")
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setOngoing(true)
