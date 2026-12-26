@@ -376,6 +376,12 @@ public class BActivityThread extends IBActivityThread.Stub {
         }
 
         int virtualUserId = BActivityThread.getUserId();
+        try {
+            // "Require VPN/proxy": stop here when the clone is locked and no VPN is on.
+            VpnLockGuard.enforce(packageName, virtualUserId);
+        } catch (Throwable e) {
+            Slog.e(TAG, "VPN lock check failed", e);
+        }
         int hostUserId = BlackBoxCore.getHostUserId();
         PackageInfo packageInfo = BlackBoxCore.getBPackageManager().getPackageInfo(
                 packageName,

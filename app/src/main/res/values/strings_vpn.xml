@@ -50,4 +50,40 @@
     <string name="vpn_free_speed">up to %1$d Mbps</string>
     <string name="vpn_free_refresh">Refresh list</string>
     <string name="vpn_free_note">Free volunteer servers from VPN Gate (University of Tsukuba). Countries change during the day and speed varies. Clone App tries up to 5 servers in the country you pick.</string>
+
+    <!-- Proxies -->
+    <string name="proxy_section">MY PROXIES · SAME IP FOR MONTHS</string>
+    <string name="proxy_add">+ Add proxy (type or paste)</string>
+    <string name="proxy_import_file">+ Import proxy file (.txt)</string>
+    <string name="proxy_help">Add a SOCKS5 or HTTP proxy. A dedicated static residential (ISP) proxy keeps the same IP for as long as you rent it, so apps don\'t see a shared VPN IP. Paste the line your proxy shop gives you, e.g. host:port:user:pass, or import a .txt file with one proxy per line (free proxy lists work too, but they are slow and change often). Hold a proxy to delete it.</string>
+    <string name="proxy_add_title">Add proxy</string>
+    <string name="proxy_type_socks">SOCKS5</string>
+    <string name="proxy_type_http">HTTP</string>
+    <string name="proxy_paste_hint">Paste: host:port:user:pass</string>
+    <string name="proxy_or_fields">…or fill in the parts:</string>
+    <string name="proxy_host_hint">Host or IP, e.g. 45.12.3.4</string>
+    <string name="proxy_port_hint">Port, e.g. 1080</string>
+    <string name="proxy_user_hint">Username (if it has one)</string>
+    <string name="proxy_pass_hint">Password (if it has one)</string>
+    <string name="proxy_name_hint">Name, e.g. USA static</string>
+    <string name="proxy_bad">Could not read this proxy. Use host:port or host:port:user:pass.</string>
+    <string name="proxy_import_title">Import proxies</string>
+    <string name="proxy_import_bad">This is not a VPN file (.conf / .ovpn) or a proxy list (host:port per line).</string>
+    <plurals name="proxy_found">
+        <item quantity="one">Found %1$d proxy. Which type is it? (Lines with socks5:// or http:// keep their own type.)</item>
+        <item quantity="other">Found %1$d proxies. Which type are they? (Lines with socks5:// or http:// keep their own type.)</item>
+    </plurals>
+    <plurals name="proxy_added">
+        <item quantity="one">Added %1$d proxy</item>
+        <item quantity="other">Added %1$d proxies</item>
+    </plurals>
+
+    <!-- Require VPN/proxy lock for a clone -->
+    <string name="vpn_lock_on">🔒 Require VPN/proxy: ON</string>
+    <string name="vpn_lock_off">🔓 Require VPN/proxy: OFF</string>
+    <string name="vpn_lock_enabled">%1$s now only opens when the VPN or proxy is on. If it drops, %1$s closes right away.</string>
+    <string name="vpn_lock_disabled">%1$s can open without VPN again.</string>
+    <string name="vpn_lock_blocked_title">Connect VPN first</string>
+    <string name="vpn_lock_blocked">%1$s is set to “Require VPN/proxy”, so it won\'t open while the VPN or proxy is off. This keeps your real IP hidden.</string>
+    <string name="vpn_lock_open_vpn">Open VPN</string>
 </resources>

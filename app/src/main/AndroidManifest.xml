@@ -19,6 +19,9 @@
 
 
 
+    <!-- The proxy engine is only used on Android 10 and newer. -->
+    <uses-sdk tools:overrideLibrary="hev.socks5.tunnel" />
+
     <application
         android:name=".app.App"
         android:allowBackup="true"
@@ -52,6 +55,17 @@
         <activity android:name=".view.setting.SettingActivity" />
         <activity android:name=".view.vpn.VpnActivity" />
         <activity android:name=".view.vpn.ServerListActivity" />
+
+        <!-- Proxy mode (SOCKS5 / HTTP proxies): only Clone App and its clones use it. -->
+        <service
+            android:name=".network.vpn.ProxyVpnService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
 
         <!-- OpenVPN engine (free countries and .ovpn files): only Clone App uses it. -->
         <service

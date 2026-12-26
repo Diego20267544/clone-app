@@ -12,6 +12,8 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -21,11 +23,12 @@ import androidx.appcompat.widget.Toolbar
 import com.google.android.material.button.MaterialButton
 import com.onebitmonochrome.blacksbbox.R
 import com.onebitmonochrome.blacksbbox.network.vpn.CloneVpn
+import com.onebitmonochrome.blacksbbox.network.vpn.ProxyProfile
 import com.onebitmonochrome.blacksbbox.network.vpn.VpnChoice
 import com.onebitmonochrome.blacksbbox.network.vpn.VpnGate
 import com.onebitmonochrome.blacksbbox.view.base.BaseActivity
 
-/** Pick the VPN server: WARP, an imported VPN file, or a free VPN Gate country. */
+/** Pick the VPN server: WARP, a proxy, an imported VPN file, or a free VPN Gate country. */
 class ServerListActivity : BaseActivity() {
 
     private lateinit var list: LinearLayout
@@ -66,12 +69,34 @@ class ServerListActivity : BaseActivity() {
             sel.type == VpnChoice.Type.WARP
         ) { VpnChoice.setWarp(this); chosen() }
 
+        header(getString(R.string.proxy_section))
+        val proxies = VpnChoice.listImported(this).filter { it.isProxy }
+        proxies.forEach { s ->
+            val r = row(
+                "🧦  " + s.name,
+                s.typeLabel + (if (s.username.isNotEmpty()) " · 🔑" else ""),
+                sel.type == VpnChoice.Type.IMPORTED && sel.importedId == s.id
+            ) { VpnChoice.setImported(this, s.id); chosen() }
+            r.setOnLongClickListener { confirmDelete(s); true }
+        }
+        list.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            setText(R.string.proxy_add)
+            setOnClickListener { addProxyDialog() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = (6 * dp).toInt()
+        })
+        list.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            setText(R.string.proxy_import_file)
+            setOnClickListener { pickFile() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        list.addView(note(getString(if (proxies.isEmpty()) R.string.proxy_help else R.string.vpn_import_help_short)))
+
         header(getString(R.string.vpn_section_files))
-        val saved = VpnChoice.listImported(this)
+        val saved = VpnChoice.listImported(this).filterNot { it.isProxy }
         saved.forEach { s ->
             val r = row(
                 "🔑  " + s.name,
-                if (s.isWireGuard) "WireGuard" else "OpenVPN",
+                s.typeLabel,
                 sel.type == VpnChoice.Type.IMPORTED && sel.importedId == s.id
             ) { VpnChoice.setImported(this, s.id); chosen() }
             r.setOnLongClickListener { confirmDelete(s); true }
@@ -189,7 +214,12 @@ class ServerListActivity : BaseActivity() {
         }
         val kind = VpnChoice.detectKind(text)
         if (kind == null) {
-            Toast.makeText(this, R.string.vpn_import_bad, Toast.LENGTH_LONG).show()
+            // Not a VPN file: maybe a proxy or a list of proxies (one per line).
+            if (ProxyProfile.parseAll(text, ProxyProfile.Type.SOCKS5).isNotEmpty()) {
+                askProxyListType(text, displayName(uri)?.substringBeforeLast('.'))
+            } else {
+                Toast.makeText(this, R.string.proxy_import_bad, Toast.LENGTH_LONG).show()
+            }
             return
         }
         val defaultName = displayName(uri)?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
@@ -239,6 +269,137 @@ class ServerListActivity : BaseActivity() {
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
+
+    // region Proxies
+
+    /** A file with proxies: ask whether lines without socks5:// or http:// are SOCKS5 or HTTP. */
+    private fun askProxyListType(text: String, fileName: String?) {
+        val pad = (20 * dp).toInt()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (8 * dp).toInt(), pad, 0)
+        }
+        val count = ProxyProfile.parseAll(text, ProxyProfile.Type.SOCKS5).size
+        box.addView(note(resources.getQuantityString(R.plurals.proxy_found, count, count)))
+        val group = typeGroup()
+        box.addView(group)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.proxy_import_title)
+            .setView(box)
+            .setPositiveButton(R.string.vpn_import_save) { _, _ ->
+                val type = selectedType(group)
+                val found = ProxyProfile.parseAll(text, type).take(MAX_PROXIES_PER_FILE)
+                var first: VpnChoice.Saved? = null
+                found.forEachIndexed { i, p ->
+                    val name = if (found.size == 1 && !fileName.isNullOrBlank()) fileName else p.address()
+                    val saved = VpnChoice.addImported(this, name, p.kind(), p.address(), p.username, p.password)
+                    if (i == 0) first = saved
+                }
+                first?.let { VpnChoice.setImported(this, it.id) }
+                Toast.makeText(this, resources.getQuantityString(R.plurals.proxy_added, found.size, found.size), Toast.LENGTH_SHORT).show()
+                if (found.size == 1) chosen() else build()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun typeGroup(): RadioGroup {
+        val group = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
+        val socks = RadioButton(this).apply {
+            id = android.view.View.generateViewId()
+            text = getString(R.string.proxy_type_socks)
+        }
+        val http = RadioButton(this).apply {
+            id = android.view.View.generateViewId()
+            text = getString(R.string.proxy_type_http)
+            tag = TAG_HTTP
+        }
+        group.addView(socks)
+        group.addView(http)
+        group.check(socks.id)
+        return group
+    }
+
+    private fun selectedType(group: RadioGroup) =
+        if (group.findViewById<RadioButton>(group.checkedRadioButtonId)?.tag == TAG_HTTP) ProxyProfile.Type.HTTP
+        else ProxyProfile.Type.SOCKS5
+
+    /** Type a proxy in by hand, or paste the line the proxy shop gave you. */
+    private fun addProxyDialog() {
+        val pad = (20 * dp).toInt()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (8 * dp).toInt(), pad, 0)
+        }
+        val group = typeGroup()
+        box.addView(group)
+        val pasteField = EditText(this).apply {
+            hint = getString(R.string.proxy_paste_hint)
+            setSingleLine()
+        }
+        box.addView(pasteField)
+        box.addView(note(getString(R.string.proxy_or_fields)))
+        val hostField = EditText(this).apply {
+            hint = getString(R.string.proxy_host_hint)
+            setSingleLine()
+        }
+        val portField = EditText(this).apply {
+            hint = getString(R.string.proxy_port_hint)
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setSingleLine()
+        }
+        val userField = EditText(this).apply {
+            hint = getString(R.string.proxy_user_hint)
+            setSingleLine()
+        }
+        val passField = EditText(this).apply {
+            hint = getString(R.string.proxy_pass_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine()
+        }
+        val nameField = EditText(this).apply {
+            hint = getString(R.string.proxy_name_hint)
+            setSingleLine()
+        }
+        listOf(hostField, portField, userField, passField, nameField).forEach { box.addView(it) }
+        val scroll = ScrollView(this).apply { addView(box) }
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.proxy_add_title)
+            .setView(scroll)
+            .setPositiveButton(R.string.vpn_import_save, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val type = selectedType(group)
+                val pasted = pasteField.text.toString().trim()
+                val parsed = if (pasted.isNotEmpty()) {
+                    ProxyProfile.parse(pasted, type)
+                } else {
+                    val host = hostField.text.toString().trim()
+                    val port = portField.text.toString().trim()
+                    ProxyProfile.parse("$host:$port", type)
+                }
+                if (parsed == null) {
+                    Toast.makeText(this, R.string.proxy_bad, Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                val user = userField.text.toString().trim()
+                val pass = passField.text.toString()
+                val p = if (user.isNotEmpty()) parsed.copy(username = user, password = pass) else parsed
+                val name = nameField.text.toString().trim().ifEmpty { p.address() }
+                val saved = VpnChoice.addImported(this, name, p.kind(), p.address(), p.username, p.password)
+                VpnChoice.setImported(this, saved.id)
+                Toast.makeText(this, getString(R.string.vpn_import_done, name), Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+                chosen()
+            }
+        }
+        dialog.show()
+    }
+
+    // endregion
 
     private fun displayName(uri: Uri): String? = try {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
@@ -322,6 +483,8 @@ class ServerListActivity : BaseActivity() {
 
     companion object {
         private const val REQUEST_FILE = 4202
+        private const val MAX_PROXIES_PER_FILE = 200
+        private const val TAG_HTTP = "http"
         fun start(context: Context) {
             context.startActivity(Intent(context, ServerListActivity::class.java))
         }

@@ -24,6 +24,8 @@ import androidx.recyclerview.widget.RecyclerView
 import cbfg.rvadapter.RVAdapter
 import com.afollestad.materialdialogs.MaterialDialog
 import top.niunaijun.blackbox.BlackBoxCore
+import top.niunaijun.blackbox.app.VpnLockGuard
+import com.onebitmonochrome.blacksbbox.view.vpn.VpnActivity
 import top.niunaijun.blackbox.core.env.SamsungHealthCompat
 import com.onebitmonochrome.blacksbbox.R
 import com.onebitmonochrome.blacksbbox.app.AppFreezeManager
@@ -208,6 +210,12 @@ class AppsFragment : Fragment() {
                 try {
                     if (data.isAddAction) {
                         (activity as? MainActivity)?.showAddAppOptions(userID)
+                        return@setItemClickListener
+                    }
+                    if (VpnLockGuard.isLocked(requireContext(), data.packageName, userID) &&
+                        !VpnLockGuard.isVpnActive(requireContext())
+                    ) {
+                        showVpnRequired(data)
                         return@setItemClickListener
                     }
                     showLoading()
@@ -395,6 +403,11 @@ class AppsFragment : Fragment() {
                             it.menu.removeItem(R.id.app_freeze_options)
                         }
 
+                        it.menu.findItem(R.id.app_vpn_lock)?.setTitle(
+                                if (VpnLockGuard.isLocked(requireContext(), data.packageName, userID)) R.string.vpn_lock_on
+                                else R.string.vpn_lock_off
+                        )
+
                         val isSamsungHealth = data.packageName == "com.sec.android.app.shealth"
                         if (!isSamsungHealth) {
                             it.menu.removeItem(R.id.app_shealth_login_fallback)
@@ -413,6 +426,10 @@ class AppsFragment : Fragment() {
                                         } else {
                                             unInstallApk(data)
                                         }
+                                    }
+
+                                    R.id.app_vpn_lock -> {
+                                        toggleVpnLock(data)
                                     }
 
                                     R.id.app_clear -> {
@@ -454,6 +471,33 @@ class AppsFragment : Fragment() {
         } catch (e: Exception) {
             Log.e(TAG, "Error in setOnLongClick: ${e.message}")
         }
+    }
+
+    private fun toggleVpnLock(info: AppInfo) {
+        val ctx = requireContext()
+        val locked = !VpnLockGuard.isLocked(ctx, info.packageName, userID)
+        VpnLockGuard.setLocked(ctx, info.packageName, userID, locked)
+        if (locked && !VpnLockGuard.isVpnActive(ctx)) {
+            // It may be open right now without VPN: close it.
+            try {
+                BlackBoxCore.get().stopPackage(info.packageName, userID)
+            } catch (e: Exception) {
+                Log.e(TAG, "Error stopping locked app: ${e.message}")
+            }
+        }
+        AlertDialog.Builder(ctx)
+            .setMessage(getString(if (locked) R.string.vpn_lock_enabled else R.string.vpn_lock_disabled, info.name))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    private fun showVpnRequired(info: AppInfo) {
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.vpn_lock_blocked_title)
+            .setMessage(getString(R.string.vpn_lock_blocked, info.name))
+            .setPositiveButton(R.string.vpn_lock_open_vpn) { _, _ -> VpnActivity.start(requireContext()) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun showExportOptions(info: AppInfo) {

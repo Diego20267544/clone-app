@@ -17,11 +17,12 @@ import java.util.concurrent.Executors
  * because cloned apps run inside Clone App's own processes.
  *
  * Servers: Cloudflare WARP and imported WireGuard files use WireGuard;
- * free VPN Gate countries and imported .ovpn files use OpenVPN.
+ * free VPN Gate countries and imported .ovpn files use OpenVPN;
+ * SOCKS5 / HTTP proxies use [ProxyVpnService].
  */
 object CloneVpn : OpenVpnEngine.Callback {
     enum class Status { OFF, CONNECTING, ON, ERROR }
-    private enum class Engine { NONE, WIREGUARD, OPENVPN }
+    private enum class Engine { NONE, WIREGUARD, OPENVPN, PROXY }
 
     private const val ATTEMPT_TIMEOUT_MS = 25_000L
     private const val MAX_FREE_ATTEMPTS = 5
@@ -93,7 +94,9 @@ object CloneVpn : OpenVpnEngine.Callback {
                         false
                     }
                     val ovpnUp = engine == Engine.OPENVPN && OpenVpnEngine.isRunning()
-                    status = if (wgUp || ovpnUp) Status.ON else Status.OFF
+                    val proxyUp = ProxyVpnService.isRunning
+                    if (proxyUp) engine = Engine.PROXY
+                    status = if (wgUp || ovpnUp || proxyUp) Status.ON else Status.OFF
                 }
             } catch (_: Throwable) {
             }
@@ -130,7 +133,9 @@ object CloneVpn : OpenVpnEngine.Callback {
                         val saved = VpnChoice.findImported(app, choice.importedId ?: "")
                             ?: throw IllegalStateException("That VPN file was removed. Choose another server.")
                         serverLabel = saved.name
-                        if (saved.isWireGuard) {
+                        if (saved.isProxy) {
+                            proxyUp(app, saved)
+                        } else if (saved.isWireGuard) {
                             wireGuardUp(app, buildImportedWireGuard(app, saved.config))
                         } else {
                             startOpenVpnAttempts(mySession, listOf(Attempt(saved.name, saved.config, saved.username, saved.password)))
@@ -178,6 +183,36 @@ object CloneVpn : OpenVpnEngine.Callback {
             notifyListeners()
         }
     }
+
+    // region Proxy
+
+    private fun proxyUp(app: Context, saved: VpnChoice.Saved) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+            throw IllegalStateException("Proxies need Android 10 or newer")
+        }
+        val proxy = ProxyProfile.fromSaved(saved)
+            ?: throw IllegalStateException("This proxy could not be read. Delete it and add it again.")
+        progress = "Testing proxy…"
+        notifyListeners()
+        val address = ProxyRelay.test(proxy)
+        progress = null
+        engine = Engine.PROXY
+        ProxyVpnService.startBlocking(app, proxy, address, saved.name)
+        status = Status.ON
+    }
+
+    /** The proxy tunnel was closed by Android or another VPN. */
+    fun onProxyStopped(reason: String) {
+        if (engine != Engine.PROXY) return
+        engine = Engine.NONE
+        if (status == Status.ON) {
+            status = Status.ERROR
+            lastError = reason
+        }
+        notifyListeners()
+    }
+
+    // endregion
 
     // region WireGuard
 
@@ -316,6 +351,14 @@ object CloneVpn : OpenVpnEngine.Callback {
     // endregion
 
     private fun stopEnginesBlocking(app: Context) {
+        if (ProxyVpnService.isRunning) {
+            engine = Engine.NONE
+            ProxyVpnService.stop(app)
+            try {
+                Thread.sleep(600)
+            } catch (_: InterruptedException) {
+            }
+        }
         try {
             backend(app).setState(tunnel, Tunnel.State.DOWN, null)
         } catch (_: Throwable) {

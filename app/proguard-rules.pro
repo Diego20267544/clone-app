@@ -51,3 +51,6 @@
 -dontwarn de.blinkt.openvpn.**
 -keep class org.spongycastle.** { *; }
 -dontwarn org.spongycastle.**
+
+# Proxy engine (hev-socks5-tunnel) registers its JNI methods by class name
+-keep class hev.htproxy.** { *; }

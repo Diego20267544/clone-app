@@ -23,14 +23,27 @@ object VpnChoice {
     data class Saved(
         val id: String,
         val name: String,
-        /** "wg" for WireGuard, "ovpn" for OpenVPN. */
+        /** "wg" for WireGuard, "ovpn" for OpenVPN, "socks" or "http" for a proxy (config is host:port). */
         val kind: String,
         val config: String,
         val username: String,
         val password: String
     ) {
         val isWireGuard: Boolean get() = kind == "wg"
+        val isProxy: Boolean get() = kind == KIND_SOCKS || kind == KIND_HTTP
+
+        /** Short description for lists, e.g. "SOCKS5 proxy · 1.2.3.4:1080". */
+        val typeLabel: String
+            get() = when (kind) {
+                "wg" -> "WireGuard"
+                KIND_SOCKS -> "SOCKS5 proxy · $config"
+                KIND_HTTP -> "HTTP proxy · $config"
+                else -> "OpenVPN"
+            }
     }
+
+    const val KIND_SOCKS = "socks"
+    const val KIND_HTTP = "http"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -153,7 +166,10 @@ object VpnChoice {
         return when (s.type) {
             Type.WARP -> "⚡ Cloudflare WARP (nearest server)"
             Type.FREE_COUNTRY -> "${flag(s.countryCode)} ${s.countryName} (free VPN Gate)"
-            Type.IMPORTED -> "🔑 " + (findImported(context, s.importedId ?: "")?.name ?: "VPN file")
+            Type.IMPORTED -> {
+                val saved = findImported(context, s.importedId ?: "")
+                (if (saved?.isProxy == true) "🧦 " else "🔑 ") + (saved?.name ?: "VPN file")
+            }
         }
     }
 }
