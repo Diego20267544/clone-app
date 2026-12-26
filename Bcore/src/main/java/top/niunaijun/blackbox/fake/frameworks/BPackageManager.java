@@ -1,5 +1,7 @@
 package top.niunaijun.blackbox.fake.frameworks;
 
+import android.content.pm.PackageManager;
+
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -120,7 +122,7 @@ public class BPackageManager extends BlackManager<IBPackageManagerService> {
                     userId);
         }
         if (ris == null || ris.size() <= 0) {
-            return null;
+            return findLaunchIntentFallback(packageName, userId);
         }
         Intent intent = new Intent(intentToResolve);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -130,6 +132,101 @@ public class BPackageManager extends BlackManager<IBPackageManagerService> {
     }
     
     
+    /**
+     * Clone App: some apps (e.g. Facebook) disable or hide their launcher entry
+     * inside the clone, or their launcher alias is not matched. Instead of failing
+     * with "Launched Failed", try progressively looser ways to find a start screen.
+     */
+    private Intent findLaunchIntentFallback(String packageName, int userId) {
+        final int disabledFlags = PackageManager.MATCH_DISABLED_COMPONENTS
+                | PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS;
+        try {
+            // 1) Launcher entry that the clone itself disabled -> re-enable it.
+            Intent main = new Intent(Intent.ACTION_MAIN);
+            main.addCategory(Intent.CATEGORY_LAUNCHER);
+            main.setPackage(packageName);
+            List<ResolveInfo> ris = queryIntentActivities(main, disabledFlags,
+                    main.resolveTypeIfNeeded(BlackBoxCore.getContext().getContentResolver()), userId);
+            if (ris != null && !ris.isEmpty() && ris.get(0).activityInfo != null) {
+                ActivityInfo ai = ris.get(0).activityInfo;
+                Log.w(TAG, "Launcher of " + packageName + " was disabled in clone; re-enabling " + ai.name);
+                try {
+                    setApplicationEnabledSetting(packageName,
+                            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, 0, userId);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    setComponentEnabledSetting(new ComponentName(packageName, ai.name),
+                            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, 0, userId);
+                } catch (Throwable ignored) {
+                }
+                Intent i = new Intent(Intent.ACTION_MAIN);
+                i.addCategory(Intent.CATEGORY_LAUNCHER);
+                i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                i.setClassName(ai.packageName, ai.name);
+                return i;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Disabled-launcher lookup failed for " + packageName, t);
+        }
+        try {
+            // 2) Same start screen as the real app installed on the phone.
+            Intent host = BlackBoxCore.getContext().getPackageManager().getLaunchIntentForPackage(packageName);
+            if (host != null && host.getComponent() != null) {
+                ActivityInfo ai = getActivityInfo(host.getComponent(), disabledFlags, userId);
+                if (ai != null) {
+                    Log.w(TAG, "Using phone's launcher component for " + packageName + ": " + ai.name);
+                    Intent i = new Intent(Intent.ACTION_MAIN);
+                    i.addCategory(Intent.CATEGORY_LAUNCHER);
+                    i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    i.setClassName(ai.packageName, ai.name);
+                    return i;
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Host launcher lookup failed for " + packageName, t);
+        }
+        try {
+            // 3) Any ACTION_MAIN activity, then the first exported activity.
+            Intent main = new Intent(Intent.ACTION_MAIN);
+            main.setPackage(packageName);
+            List<ResolveInfo> ris = queryIntentActivities(main, disabledFlags,
+                    main.resolveTypeIfNeeded(BlackBoxCore.getContext().getContentResolver()), userId);
+            ActivityInfo pick = null;
+            if (ris != null) {
+                for (ResolveInfo ri : ris) {
+                    if (ri.activityInfo != null) { pick = ri.activityInfo; break; }
+                }
+            }
+            if (pick == null) {
+                PackageInfo pi = getPackageInfo(packageName,
+                        PackageManager.GET_ACTIVITIES | disabledFlags, userId);
+                if (pi != null && pi.activities != null) {
+                    for (ActivityInfo ai : pi.activities) {
+                        if (ai.exported) { pick = ai; break; }
+                    }
+                    if (pick == null && pi.activities.length > 0) pick = pi.activities[0];
+                }
+                Log.w(TAG, "Activities known for " + packageName + ": "
+                        + (pi == null ? "package missing" : (pi.activities == null ? 0 : pi.activities.length)));
+            }
+            if (pick != null) {
+                String name = pick.targetActivity != null && !pick.targetActivity.isEmpty()
+                        ? pick.targetActivity : pick.name;
+                if (name.startsWith(".")) name = packageName + name;
+                Log.w(TAG, "Last-resort start screen for " + packageName + ": " + name);
+                Intent i = new Intent(Intent.ACTION_MAIN);
+                i.addCategory(Intent.CATEGORY_LAUNCHER);
+                i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                i.setClassName(packageName, name);
+                return i;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Last-resort launcher lookup failed for " + packageName, t);
+        }
+        return null;
+    }
+
     private Intent createFallbackLaunchIntent(String packageName) {
         try {
             
