@@ -125,6 +125,37 @@ public class ActivityStack {
             }
         }
         if (resolveInfo == null || resolveInfo.activityInfo == null) {
+            // Clone App: some apps (e.g. Facebook) mark their start screen as disabled
+            // inside the clone. A real launcher would still open the app, so allow it.
+            int loose = GET_ACTIVITIES | PackageManager.MATCH_DISABLED_COMPONENTS
+                    | PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS;
+            try {
+                resolveInfo = BPackageManagerService.get().resolveActivity(intent, loose, resolvedType, userId);
+                if (resolveInfo == null && intent.getComponent() != null) {
+                    String pkg = intent.getComponent().getPackageName();
+                    Intent byPkg = new Intent(Intent.ACTION_MAIN);
+                    byPkg.addCategory(Intent.CATEGORY_LAUNCHER);
+                    byPkg.setPackage(pkg);
+                    resolveInfo = BPackageManagerService.get().resolveActivity(byPkg, loose, null, userId);
+                    if (resolveInfo != null && resolveInfo.activityInfo != null) {
+                        intent.setComponent(new ComponentName(resolveInfo.activityInfo.packageName,
+                                resolveInfo.activityInfo.name));
+                    }
+                }
+                if (resolveInfo != null && resolveInfo.activityInfo != null) {
+                    Log.w(TAG, "CloneApp: starting disabled activity " + resolveInfo.activityInfo.name);
+                    resolveInfo.activityInfo.enabled = true;
+                    if (resolveInfo.activityInfo.applicationInfo != null) {
+                        resolveInfo.activityInfo.applicationInfo.enabled = true;
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "CloneApp: loose resolve failed", t);
+            }
+        }
+        if (resolveInfo == null || resolveInfo.activityInfo == null) {
+            Log.w(TAG, "CloneApp: cannot resolve activity for " + intent
+                    + " cmp=" + intent.getComponent() + " user=" + userId);
             return -1;
         }
         Log.d(TAG, "startActivityLocked : " + resolveInfo.activityInfo);
