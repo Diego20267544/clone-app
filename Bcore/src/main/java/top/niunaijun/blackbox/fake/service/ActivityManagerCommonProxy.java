@@ -143,6 +143,36 @@ public class ActivityManagerCommonProxy {
                 }
             }
             if (resolveInfo == null) {
+                // Clone App: an explicit start aimed at an app inside Clone App (usually the
+                // clone itself, e.g. Facebook's confirm-account screen) must stay in the clone.
+                // Some of those screens are marked disabled inside the clone, so retry loosely,
+                // and never hand the start to the phone's real copy of the app.
+                String explicitTarget = intent.getComponent() != null
+                        ? intent.getComponent().getPackageName() : intent.getPackage();
+                if (explicitTarget != null && isInsideCloneApp(explicitTarget)) {
+                    int loose = GET_META_DATA | PackageManager.MATCH_DISABLED_COMPONENTS
+                            | PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS;
+                    resolveInfo = BlackBoxCore.getBPackageManager().resolveActivity(
+                            intent, loose, StartActivityCompat.getResolvedType(args),
+                            BActivityThread.getUserId());
+                    if (resolveInfo == null) {
+                        java.util.List<ResolveInfo> loose2 = BlackBoxCore.getBPackageManager().queryIntentActivities(
+                                intent, loose, StartActivityCompat.getResolvedType(args),
+                                BActivityThread.getUserId());
+                        if (loose2 != null && !loose2.isEmpty()) {
+                            resolveInfo = loose2.get(0);
+                        }
+                    }
+                    if (resolveInfo == null) {
+                        Slog.w(TAG, "CloneApp: kept start inside clone, no match for " + intent
+                                + " (not sending it to the phone's real " + explicitTarget + ")");
+                        return 0;
+                    }
+                    Slog.w(TAG, "CloneApp: starting disabled in-clone activity "
+                            + resolveInfo.activityInfo.name);
+                }
+            }
+            if (resolveInfo == null) {
                 String origPackage = intent.getPackage();
                 if (intent.getPackage() == null && intent.getComponent() == null) {
                     intent.setPackage(BActivityThread.getAppPackageName());
@@ -202,6 +232,17 @@ public class ActivityManagerCommonProxy {
                     StartActivityCompat.getFlags(args),
                     StartActivityCompat.getOptions(args));
             return 0;
+        }
+
+        private static boolean isInsideCloneApp(String pkg) {
+            try {
+                if (pkg.equals(BActivityThread.getAppPackageName())) {
+                    return true;
+                }
+                return BlackBoxCore.get().isInstalled(pkg, BActivityThread.getUserId());
+            } catch (Throwable t) {
+                return false;
+            }
         }
 
         private Intent getIntent(Object[] args) {
