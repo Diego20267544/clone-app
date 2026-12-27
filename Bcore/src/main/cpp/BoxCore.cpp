@@ -183,7 +183,17 @@ void setDeviceSpoof(JNIEnv *env, jclass clazz,
     if (serial) env->ReleaseStringUTFChars(serial, c_serial);
 }
 
+void setPropOverride(JNIEnv *env, jclass clazz, jstring name, jstring value) {
+    if (name == nullptr) return;
+    const char *c_name = env->GetStringUTFChars(name, JNI_FALSE);
+    const char *c_value = value ? env->GetStringUTFChars(value, JNI_FALSE) : nullptr;
+    setPropOverrideValue(c_name, c_value);
+    env->ReleaseStringUTFChars(name, c_name);
+    if (value) env->ReleaseStringUTFChars(value, c_value);
+}
+
 static JNINativeMethod gMethods[] = {
+        {"setPropOverride", "(Ljava/lang/String;Ljava/lang/String;)V", (void *) setPropOverride},
         {"disableHiddenApi", "()Z",                               (void *) disableHiddenApi},
         {"disableResourceLoading", "()Z",                         (void *) disableResourceLoading},
         {"enableChromiumLinkerReservationCompatibility", "(Ljava/lang/String;)V", (void *) enableChromiumLinkerReservationCompatibility},

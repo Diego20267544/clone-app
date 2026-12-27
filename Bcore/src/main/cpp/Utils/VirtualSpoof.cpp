@@ -2,6 +2,8 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <map>
+#include <atomic>
 #include "./xdl.h"
 #include <android/log.h>
 #include <dlfcn.h>
@@ -21,6 +23,72 @@ static std::string g_device = "oriole";
 static std::string g_product = "oriole";
 static std::string g_fingerprint = "google/oriole/oriole:12/SP1A.210812.015/7679548:user/release-keys";
 static std::string g_serial = "1A2B3C4D5E6F";
+
+// Clone App: per-process property overrides (VPN country, time zone) for clones.
+static std::mutex g_override_mutex;
+static std::map<std::string, std::string> g_overrides;
+static std::atomic<bool> g_has_overrides(false);
+
+static bool lookup_override(const char *name, std::string &out) {
+    if (!g_has_overrides.load() || name == nullptr) return false;
+    std::lock_guard<std::mutex> lock(g_override_mutex);
+    auto it = g_overrides.find(name);
+    if (it == g_overrides.end()) return false;
+    out = it->second;
+    return true;
+}
+
+typedef void (*prop_read_cb_t)(void *cookie, const char *name, const char *value, uint32_t serial);
+static void (*orig_read_callback)(const prop_info *pi, prop_read_cb_t cb, void *cookie) = nullptr;
+
+struct ReadCbCtx {
+    prop_read_cb_t cb;
+    void *cookie;
+};
+
+static void override_read_cb(void *c, const char *name, const char *value, uint32_t serial) {
+    ReadCbCtx *ctx = (ReadCbCtx *) c;
+    std::string ov;
+    if (lookup_override(name, ov)) {
+        ctx->cb(ctx->cookie, name, ov.c_str(), serial);
+    } else {
+        ctx->cb(ctx->cookie, name, value, serial);
+    }
+}
+
+static void my_read_callback(const prop_info *pi, prop_read_cb_t cb, void *cookie) {
+    if (!g_has_overrides.load() || cb == nullptr) {
+        orig_read_callback(pi, cb, cookie);
+        return;
+    }
+    ReadCbCtx ctx{cb, cookie};
+    orig_read_callback(pi, override_read_cb, &ctx);
+}
+
+static void install_read_callback_hook() {
+    static std::atomic<bool> installed(false);
+    if (installed.exchange(true)) return;
+    void *handle = xdl_open("libc.so", XDL_DEFAULT);
+    if (!handle) return;
+    void *target = xdl_dsym(handle, "__system_property_read_callback", nullptr);
+    if (target) {
+        if (DobbyHook(target, (void *) my_read_callback, (void **) &orig_read_callback) != 0) {
+            LOGD("read_callback hook failed");
+        }
+    }
+    xdl_close(handle);
+}
+
+void setPropOverrideValue(const char *name, const char *value) {
+    if (name == nullptr) return;
+    {
+        std::lock_guard<std::mutex> lock(g_override_mutex);
+        if (value == nullptr) g_overrides.erase(name);
+        else g_overrides[name] = value;
+        g_has_overrides.store(!g_overrides.empty());
+    }
+    install_read_callback_hook();
+}
 
 static int copy_spoofed_value(const std::string &source, char *value) {
     strcpy(value, source.c_str());
@@ -48,6 +116,14 @@ void setDeviceSpoofValues(
 
 
 int my_system_property_get(const char *name, char *value) {
+    {
+        std::string ov;
+        if (lookup_override(name, ov)) {
+            if (ov.size() >= PROP_VALUE_MAX) ov.resize(PROP_VALUE_MAX - 1);
+            strcpy(value, ov.c_str());
+            return static_cast<int>(ov.size());
+        }
+    }
     std::lock_guard<std::mutex> lock(g_spoof_mutex);
     if (strcmp(name, "ro.product.model") == 0) {
         return copy_spoofed_value(g_model, value);

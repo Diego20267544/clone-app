@@ -26,6 +26,7 @@ import top.niunaijun.blackbox.entity.location.BCell;
 import top.niunaijun.blackbox.entity.location.BLocation;
 import top.niunaijun.blackbox.entity.location.BLocationConfig;
 import top.niunaijun.blackbox.fake.frameworks.BLocationManager;
+import top.niunaijun.blackbox.fake.location.VpnGeo;
 import top.niunaijun.blackbox.utils.compat.LocationListenerCompat;
 import top.niunaijun.blackbox.utils.CloseUtils;
 import top.niunaijun.blackbox.utils.BzFileUtils;
@@ -44,6 +45,92 @@ public class BLocationManagerService extends IBLocationManagerService.Stub imple
     public static BLocationManagerService get() {
         return sService;
     }
+
+    // region Clone App: clones use the VPN / proxy place unless an app has its own fake location
+
+    private volatile VpnGeo mVpnGeo;
+    private final Object mVpnLock = new Object();
+    private BLocation mVpnLocation;
+    private long mVpnBucket = -1;
+
+    private static File vpnGeoFile() {
+        return new File(BEnvironment.getFakeLocationConf().getParentFile(), "vpn-geo.json");
+    }
+
+    private boolean followVpn(BLocationConfig config) {
+        return mVpnGeo != null && (config == null || config.pattern == BLocationManager.CLOSE_MODE);
+    }
+
+    @Override
+    public String getVpnGeo() {
+        VpnGeo g = mVpnGeo;
+        return g == null ? null : g.toJson();
+    }
+
+    @Override
+    public void setVpnGeo(String json) {
+        VpnGeo g = VpnGeo.parse(json);
+        if (g == null) return;
+        mVpnGeo = g;
+        synchronized (mVpnLock) {
+            mVpnBucket = -1;
+        }
+        try {
+            File f = vpnGeoFile();
+            File parent = f.getParentFile();
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            FileOutputStream out = new FileOutputStream(f);
+            out.write(g.toJson().getBytes("UTF-8"));
+            out.close();
+        } catch (Throwable t) {
+            Slog.w(TAG, "save vpn geo failed: " + t);
+        }
+        Slog.i(TAG, "VPN place set: " + g.label());
+    }
+
+    private void loadVpnGeo() {
+        try {
+            File f = vpnGeoFile();
+            if (!f.exists()) return;
+            FileInputStream in = new FileInputStream(f);
+            byte[] bytes = BzFileUtils.toByteArray(in);
+            in.close();
+            mVpnGeo = VpnGeo.parse(new String(bytes, "UTF-8"));
+        } catch (Throwable t) {
+            Slog.w(TAG, "load vpn geo failed: " + t);
+        }
+    }
+
+    /**
+     * A spot near the VPN city: a fixed offset (so it is not the exact city centre) plus a
+     * few metres of drift that changes every few seconds, like a real phone's GPS.
+     */
+    private BLocation vpnLocation() {
+        VpnGeo g = mVpnGeo;
+        if (g == null) return null;
+        long bucket = System.currentTimeMillis() / 6000L;
+        synchronized (mVpnLock) {
+            if (bucket == mVpnBucket && mVpnLocation != null) return mVpnLocation;
+            long seed = Double.doubleToLongBits(g.lat) * 31 + Double.doubleToLongBits(g.lon) + g.ip.hashCode();
+            java.util.Random base = new java.util.Random(seed);
+            double baseDist = 150 + base.nextDouble() * 650;      // metres from the IP point
+            double baseAngle = base.nextDouble() * Math.PI * 2;
+            java.util.Random drift = new java.util.Random(seed ^ (bucket * 0x9E3779B97F4A7C15L));
+            double driftDist = drift.nextDouble() * 12;             // metres of GPS wobble
+            double driftAngle = drift.nextDouble() * Math.PI * 2;
+            double north = baseDist * Math.cos(baseAngle) + driftDist * Math.cos(driftAngle);
+            double east = baseDist * Math.sin(baseAngle) + driftDist * Math.sin(driftAngle);
+            double lat = g.lat + north / 111_320d;
+            double lon = g.lon + east / (111_320d * Math.max(0.2, Math.cos(Math.toRadians(g.lat))));
+            BLocation loc = new BLocation(lat, lon);
+            loc.setAccuracy(6f + drift.nextFloat() * 12f);
+            mVpnLocation = loc;
+            mVpnBucket = bucket;
+            return loc;
+        }
+    }
+
+    // endregion
 
     private BLocationConfig getOrCreateConfig(int userId, String pkg) {
         synchronized (mLocationConfigs) {
@@ -65,6 +152,7 @@ public class BLocationManagerService extends IBLocationManagerService.Stub imple
     public int getPattern(int userId, String pkg) {
         synchronized (mLocationConfigs) {
             BLocationConfig config = getOrCreateConfig(userId, pkg);
+            if (followVpn(config)) return BLocationManager.GLOBAL_MODE;
             return config.pattern;
         }
     }
@@ -107,6 +195,7 @@ public class BLocationManagerService extends IBLocationManagerService.Stub imple
         List<BCell> neighboringCellInfo;
         synchronized (mLocationConfigs) {
             BLocationConfig config = getOrCreateConfig(userId, pkg);
+            if (followVpn(config)) return null;
             pattern = config.pattern;
             neighboringCellInfo = config.neighboringCellInfo;
         }
@@ -158,6 +247,7 @@ public class BLocationManagerService extends IBLocationManagerService.Stub imple
         BCell cell;
         synchronized (mLocationConfigs) {
             BLocationConfig config = getOrCreateConfig(userId, pkg);
+            if (followVpn(config)) return null;
             pattern = config.pattern;
             cell = config.cell;
         }
@@ -180,6 +270,7 @@ public class BLocationManagerService extends IBLocationManagerService.Stub imple
         List<BCell> cells;
         synchronized (mLocationConfigs) {
             BLocationConfig config = getOrCreateConfig(userId, pkg);
+            if (followVpn(config)) return null;
             pattern = config.pattern;
             cells = config.allCell;
         }
@@ -209,11 +300,14 @@ public class BLocationManagerService extends IBLocationManagerService.Stub imple
     public BLocation getLocation(int userId, String pkg) {
         int pattern;
         BLocation location;
+        boolean vpn;
         synchronized (mLocationConfigs) {
             BLocationConfig config = getOrCreateConfig(userId, pkg);
+            vpn = followVpn(config);
             pattern = config.pattern;
             location = config.location;
         }
+        if (vpn) return vpnLocation();
         switch (pattern) {
             case BLocationManager.OWN_MODE:
                 return location;
@@ -384,6 +478,7 @@ public class BLocationManagerService extends IBLocationManagerService.Stub imple
     @Override
     public void systemReady() {
         loadConfig();
+        loadVpnGeo();
         for (IBinder iBinder : mLocationListeners.keySet()) {
             addTask(iBinder);
         }

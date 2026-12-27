@@ -69,4 +69,40 @@ public class IWifiManagerProxy extends BinderInvocationStub {
             return rs;
         }
     }
+
+    // Clone App: nearby Wi-Fi networks can reveal the real location, so clones see none
+    // while they use the VPN (or another fake) location.
+    @ProxyMethod("getScanResults")
+    public static class GetScanResults extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (top.niunaijun.blackbox.fake.frameworks.BLocationManager.isFakeLocationEnable()) {
+                Class<?> rt = method.getReturnType();
+                if (java.util.List.class.isAssignableFrom(rt)) {
+                    return new java.util.ArrayList<>();
+                }
+                try {
+                    Class<?> slice = Class.forName("android.content.pm.ParceledListSlice");
+                    if (rt.isAssignableFrom(slice)) {
+                        return slice.getConstructor(java.util.List.class).newInstance(new java.util.ArrayList<>());
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("startScan")
+    public static class StartScan extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (top.niunaijun.blackbox.fake.frameworks.BLocationManager.isFakeLocationEnable()) {
+                Class<?> rt = method.getReturnType();
+                if (rt == boolean.class) return true;
+                if (rt == void.class) return null;
+            }
+            return method.invoke(who, args);
+        }
+    }
 }

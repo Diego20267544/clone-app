@@ -187,4 +187,21 @@ public class BLocationManager extends BlackManager<IBLocationManagerService> {
             e.printStackTrace();
         }
     }
+
+    /** Clone App: JSON place of the current / last VPN IP (see VpnGeo), or null. */
+    public String getVpnGeo() {
+        try {
+            return getService().getVpnGeo();
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    public void setVpnGeo(String json) {
+        try {
+            getService().setVpnGeo(json);
+        } catch (Throwable e) {
+            e.printStackTrace();
+        }
+    }
 }

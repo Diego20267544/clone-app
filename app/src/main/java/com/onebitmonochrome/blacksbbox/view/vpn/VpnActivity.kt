@@ -14,6 +14,7 @@ import com.google.android.material.button.MaterialButton
 import com.onebitmonochrome.blacksbbox.R
 import com.onebitmonochrome.blacksbbox.network.vpn.CloneVpn
 import com.onebitmonochrome.blacksbbox.network.vpn.VpnChoice
+import com.onebitmonochrome.blacksbbox.network.vpn.VpnGeoLookup
 import com.onebitmonochrome.blacksbbox.view.base.BaseActivity
 import java.net.HttpURLConnection
 import java.net.URL
@@ -25,6 +26,7 @@ class VpnActivity : BaseActivity() {
     private lateinit var ipText: TextView
     private lateinit var serverText: TextView
     private lateinit var progressText: TextView
+    private lateinit var geoText: TextView
     private val listener: () -> Unit = { render() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,6 +72,10 @@ class VpnActivity : BaseActivity() {
             textSize = 15f
             gravity = Gravity.CENTER
         }
+        geoText = TextView(this).apply {
+            textSize = 15f
+            gravity = Gravity.CENTER
+        }
         val note = TextView(this).apply {
             setText(R.string.vpn_note)
             textSize = 13f
@@ -86,6 +92,7 @@ class VpnActivity : BaseActivity() {
         body.addView(connectButton, LinearLayout.LayoutParams(wrap).apply { height = (64 * dp).toInt() })
         body.addView(checkButton, LinearLayout.LayoutParams(wrap))
         body.addView(ipText, LinearLayout.LayoutParams(wrap))
+        body.addView(geoText, LinearLayout.LayoutParams(wrap))
         body.addView(note, LinearLayout.LayoutParams(wrap))
         val scroll = android.widget.ScrollView(this)
         scroll.addView(body)
@@ -99,11 +106,13 @@ class VpnActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         CloneVpn.addListener(listener)
+        VpnGeoLookup.addListener(listener)
         CloneVpn.refresh(this)
     }
 
     override fun onPause() {
         CloneVpn.removeListener(listener)
+        VpnGeoLookup.removeListener(listener)
         super.onPause()
     }
 
@@ -134,6 +143,7 @@ class VpnActivity : BaseActivity() {
     }
 
     private fun render() {
+        renderGeo()
         serverText.text = getString(R.string.vpn_server_label, VpnChoice.label(this))
         val prog = CloneVpn.progress
         val server = CloneVpn.serverLabel
@@ -166,7 +176,21 @@ class VpnActivity : BaseActivity() {
         }
     }
 
+    private fun renderGeo() {
+        val geo = VpnGeoLookup.current()
+        geoText.text = when {
+            VpnGeoLookup.busy -> "Finding the VPN location for your clones…"
+            geo == null -> "Clones see: your real location\n(connect a VPN or proxy once to change it)"
+            else -> {
+                val tz = if (geo.tz.isNotEmpty()) "\nTime zone: ${geo.tz}" else ""
+                val off = if (CloneVpn.status != CloneVpn.Status.ON) "\n(last VPN location, VPN is off)" else ""
+                "Clones see: ${VpnChoice.flag(geo.cc)} ${geo.label()}$tz$off"
+            }
+        }
+    }
+
     private fun checkIp() {
+        if (CloneVpn.status == CloneVpn.Status.ON) VpnGeoLookup.lookup()
         ipText.setText(R.string.vpn_checking)
         Thread {
             val result = try {

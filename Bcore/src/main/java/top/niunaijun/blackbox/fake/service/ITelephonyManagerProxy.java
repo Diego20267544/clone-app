@@ -251,9 +251,28 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
     public static class GetNetworkOperator extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            Log.d(TAG, "getNetworkOperator");
+            top.niunaijun.blackbox.fake.location.VpnGeo g = top.niunaijun.blackbox.fake.location.VpnGeo.current();
+            if (g != null) {
+                String[] carrier = top.niunaijun.blackbox.fake.location.VpnGeo.carrierFor(g.cc);
+                if (carrier != null) return carrier[0];
+            }
             return method.invoke(who, args);
         }
+    }
+
+    // Clone App: network / SIM country follow the VPN country.
+    @ProxyMethod("getNetworkCountryIsoForPhone")
+    public static class GetNetworkCountryIsoForPhone extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            top.niunaijun.blackbox.fake.location.VpnGeo g = top.niunaijun.blackbox.fake.location.VpnGeo.current();
+            if (g != null && !TextUtils.isEmpty(g.cc)) return g.cc.toLowerCase(Locale.US);
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("getSimCountryIsoForPhone")
+    public static class GetSimCountryIsoForPhone extends GetNetworkCountryIsoForPhone {
     }
 
     @ProxyMethod("getNetworkTypeForSubscriber")

@@ -77,7 +77,13 @@ object CloneVpn : OpenVpnEngine.Callback {
     fun addListener(l: () -> Unit) = listeners.add(l)
     fun removeListener(l: () -> Unit) = listeners.remove(l)
 
-    private fun notifyListeners() = main.post { listeners.forEach { it() } }
+    private fun notifyListeners() {
+        try {
+            VpnGeoLookup.onVpnStatus(status)
+        } catch (_: Throwable) {
+        }
+        main.post { listeners.forEach { it() } }
+    }
 
     @Synchronized
     private fun backend(context: Context): GoBackend =

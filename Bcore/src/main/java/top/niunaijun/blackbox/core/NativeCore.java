@@ -40,6 +40,9 @@ public class NativeCore {
 
     public static native void enableChromiumLinkerReservationCompatibility(String nativeLibraryDirectory);
 
+    /** Clone App: make this clone see another value for a system property (null removes it). */
+    public static native void setPropOverride(String name, String value);
+
     public static native void setDeviceSpoof(
             String manufacturer,
             String brand,

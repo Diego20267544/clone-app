@@ -56,9 +56,17 @@ public class BLocation implements Parcelable {
         this.mLatitude = in.readDouble();
         this.mLongitude = in.readDouble();
         this.mAltitude = in.readDouble();
-        this.mAccuracy = in.readFloat();
         this.mSpeed = in.readFloat();
         this.mBearing = in.readFloat();
+        this.mAccuracy = in.readFloat();
+    }
+
+    public void setAccuracy(float accuracy) {
+        this.mAccuracy = accuracy;
+    }
+
+    public void setAltitude(double altitude) {
+        this.mAltitude = altitude;
     }
 
     public boolean isEmpty() {
@@ -95,7 +103,12 @@ public class BLocation implements Parcelable {
         location.setLongitude(mLongitude);
         location.setSpeed(mSpeed);
         location.setBearing(mBearing);
-        location.setAccuracy(40f);
+        location.setAccuracy(mAccuracy > 0 ? mAccuracy : 40f);
+        if (mAltitude != 0) location.setAltitude(mAltitude);
+        try {
+            location.setElapsedRealtimeNanos(android.os.SystemClock.elapsedRealtimeNanos());
+        } catch (Throwable ignored) {
+        }
         location.setTime(System.currentTimeMillis());
         Bundle extraBundle = new Bundle();
         

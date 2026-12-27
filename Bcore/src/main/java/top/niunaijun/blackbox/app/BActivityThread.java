@@ -550,6 +550,11 @@ public class BActivityThread extends IBActivityThread.Stub {
             BRActivityThread.get(BlackBoxCore.mainThread())._set_mInitialApplication(mInitialApplication);
             ContextCompat.fix((Context) BRActivityThread.get(BlackBoxCore.mainThread()).getSystemContext());
             ContextCompat.fix(mInitialApplication);
+            try {
+                top.niunaijun.blackbox.fake.location.VpnGeo.applyToProcess(packageName);
+            } catch (Throwable vpnGeoError) {
+                Slog.w(TAG, "VPN place not applied: " + vpnGeoError);
+            }
             installProviders(mInitialApplication, bindData.processName, bindData.providers);
 
             onBeforeApplicationOnCreate(packageName, processName, application);
