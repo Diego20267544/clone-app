@@ -183,10 +183,6 @@ public final class VpnGeo {
                 if (zone != null && zone.getID().equals(g.tz)) {
                     TimeZone.setDefault(zone);
                     try {
-                        android.icu.util.TimeZone.setDefault(android.icu.util.TimeZone.getTimeZone(g.tz));
-                    } catch (Throwable ignored) {
-                    }
-                    try {
                         Os.setenv("TZ", g.tz, true);
                     } catch (Throwable ignored) {
                     }
