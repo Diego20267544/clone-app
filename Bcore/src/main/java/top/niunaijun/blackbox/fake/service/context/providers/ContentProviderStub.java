@@ -19,12 +19,68 @@ public class ContentProviderStub extends ClassInvocationStub implements BContent
     public static final String TAG = "ContentProviderStub";
     private IInterface mBase;
     private String mAppPkg;
+    // Clone App: true when this is a provider of the real phone (not one inside Clone App).
+    private boolean mHostSide;
 
     public IInterface wrapper(final IInterface contentProviderProxy, final String appPkg) {
         mBase = contentProviderProxy;
         mAppPkg = appPkg;
         injectHook();
         return (IInterface) getProxyInvocation();
+    }
+
+    /**
+     * Wrap a provider that lives on the real phone. Android 16 checks that the package a request
+     * is labelled with belongs to the calling uid, and every clone runs under Clone App's uid, so
+     * labelling it with the clone's package (e.g. com.android.vending) throws
+     * "Package X does not belong to <uid>". Requests to the phone go out as Clone App instead.
+     */
+    public IInterface wrapperHostSide(final IInterface contentProviderProxy, final String appPkg) {
+        mHostSide = true;
+        return wrapper(contentProviderProxy, appPkg);
+    }
+
+    private void labelAsHost(Object[] args) {
+        if (args == null) return;
+        String hostPkg = BlackBoxCore.getHostPkg();
+        int hostUid = BlackBoxCore.getHostUid();
+        Class<?> attributionSourceClass = BRAttributionSource.getRealClass();
+        for (int i = 0; i < args.length; i++) {
+            Object arg = args[i];
+            if (arg == null) continue;
+            if (attributionSourceClass != null && arg.getClass().getName().equals(attributionSourceClass.getName())) {
+                try {
+                    ContextCompat.fixAttributionSourceState(arg, hostPkg, hostUid);
+                } catch (Throwable ignored) {
+                }
+            } else if (arg instanceof Bundle) {
+                Bundle b = (Bundle) arg;
+                try {
+                    for (String key : b.keySet()) {
+                        Object v = b.get(key);
+                        if (v != null && attributionSourceClass != null
+                                && v.getClass().getName().equals(attributionSourceClass.getName())) {
+                            ContextCompat.fixAttributionSourceState(v, hostPkg, hostUid);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            } else if (i == 0 && arg instanceof String && !top.niunaijun.blackbox.utils.compat.BuildCompat.isS()) {
+                args[0] = hostPkg;
+            }
+        }
+    }
+
+    private static boolean isPackageOwnershipError(Throwable t) {
+        while (t != null) {
+            String m = t.getMessage();
+            if (t instanceof SecurityException && m != null
+                    && (m.contains("does not belong to") || m.contains("uid"))) {
+                return true;
+            }
+            t = t.getCause();
+        }
+        return false;
     }
 
     @Override
@@ -50,8 +106,21 @@ public class ContentProviderStub extends ClassInvocationStub implements BContent
         
         
         String methodName = method.getName();
-        
-        
+
+        if (mHostSide) {
+            labelAsHost(args);
+            try {
+                return method.invoke(mBase, args);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                Throwable cause = e.getCause();
+                if (isPackageOwnershipError(cause)) {
+                    Slog.w(TAG, "Phone provider refused " + methodName + " for " + mAppPkg
+                            + ", returning safe default: " + cause.getMessage());
+                    return getSafeDefaultValue(methodName, method.getReturnType());
+                }
+                throw cause != null ? cause : e;
+            }
+        }
         
         if ("call".equals(methodName)) {
             if (args != null) {

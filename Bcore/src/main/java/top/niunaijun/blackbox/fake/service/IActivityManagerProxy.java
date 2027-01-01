@@ -211,13 +211,23 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                     return content;
                 }
 
+                // Clone App: when Google services / Play Store are installed inside Clone App,
+                // clones must use those copies, not the phone's own Google services.
+                boolean googleAuth = ((String) auth).contains("com.google.android.gms")
+                        || ((String) auth).contains("com.android.vending")
+                        || ((String) auth).contains("com.google.android.gsf");
+                boolean googleInClone = false;
+                if (googleAuth) {
+                    try {
+                        googleInClone = BlackBoxCore.getBPackageManager().resolveContentProvider(
+                                (String) auth, GET_META_DATA, BActivityThread.getUserId()) != null;
+                    } catch (Throwable ignored) {
+                    }
+                }
                 if (auth.equals("settings")
                         || auth.equals("media")
                         || auth.equals("telephony")
-                        || ((String) auth).contains("com.google.android.gms")
-                        || ((String) auth).contains("com.android.vending")
-                        || ((String) auth).contains("com.google.android.gsf")
-                        || auth.equals("com.google.android.gms.chimera")
+                        || (googleAuth && !googleInClone)
                         || auth.equals("com.huawei.android.launcher.settings")
                         || auth.equals("com.hihonor.android.launcher.settings")) {
                     content = method.invoke(who, args);
@@ -236,6 +246,7 @@ public class IActivityManagerProxy extends ClassInvocationStub {
 
                     
                     IBinder providerBinder = null;
+                    Object[] originalArgs = args.clone();
                     if (BActivityThread.getAppPid() != -1) {
                         AppConfig appConfig = BlackBoxCore.getBActivityManager()
                                 .initProcess(
@@ -249,8 +260,16 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                         args[authIndex] = ProxyManifest.getProxyAuthorities(appConfig.bpid);
                         args[getUserIndex()] = BlackBoxCore.getHostUserId();
                     }
-                    if (providerBinder == null)
+                    if (providerBinder == null) {
+                        if (googleAuth) {
+                            // Google copy inside Clone App is not running: use the phone's.
+                            Slog.w(TAG, "Google provider " + auth + " not available in clone, using phone's");
+                            content = method.invoke(who, originalArgs);
+                            if (content != null) ContentProviderDelegate.update(content, (String) auth);
+                            return content;
+                        }
                         return null;
+                    }
 
                     content = method.invoke(who, args);
                     Reflector.with(content).field("info").set(providerInfo);

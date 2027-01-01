@@ -60,7 +60,7 @@ public class ContentProviderDelegate {
             case "settings":
                 return new SystemProviderStub().wrapper(provider, callerPackage, true);
             default:
-                return new ContentProviderStub().wrapper(provider, callerPackage);
+                return new ContentProviderStub().wrapperHostSide(provider, callerPackage);
         }
     }
 
