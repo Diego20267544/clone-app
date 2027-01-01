@@ -92,6 +92,10 @@ public abstract class ClassInvocationStub implements InvocationHandler, IInjectH
         }
     }
 
+    protected boolean hasMethodHook(String name) {
+        return mMethodHookMap.containsKey(name);
+    }
+
     protected void addMethodHook(MethodHook methodHook) {
         mMethodHookMap.put(methodHook.getMethodName(), methodHook);
     }

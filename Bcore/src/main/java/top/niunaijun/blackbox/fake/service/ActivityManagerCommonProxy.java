@@ -215,6 +215,16 @@ public class ActivityManagerCommonProxy {
                     // detecting the host Samsung Account package when fallback is disabled (see
                     // IPackageManagerProxy), so this request is never attempted.
 
+                    // Clone App: never open the phone's own Google services / Play Store
+                    // screens (e.g. its Google account picker) from a clone.
+                    String phoneGoogle = top.niunaijun.blackbox.core.env.GoogleIsolation
+                            .blockedPhoneGoogleTarget(intent, false);
+                    if (phoneGoogle != null) {
+                        Slog.w(TAG, "CloneApp: blocked clone from opening phone's " + phoneGoogle + ": " + intent);
+                        top.niunaijun.blackbox.core.env.GoogleIsolation.tellUser();
+                        return 0;
+                    }
+
                     launchOpenHostActivityInOwnTaskIfNeeded(intent, args);
                     return method.invoke(who, args);
                 }

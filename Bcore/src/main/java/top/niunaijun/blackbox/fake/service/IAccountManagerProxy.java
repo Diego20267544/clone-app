@@ -10,6 +10,7 @@ import java.util.Map;
 
 import black.android.accounts.BRIAccountManagerStub;
 import black.android.os.BRServiceManager;
+import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.fake.frameworks.BAccountManager;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
@@ -47,7 +48,106 @@ public class IAccountManagerProxy extends BinderInvocationStub {
     @Override
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
         Slog.d(TAG, "call " + method.getName());
+        // Clone App: clones must only see the accounts signed in inside Clone App.
+        // Any account call we don't handle is answered here instead of asking the
+        // phone, so the phone's accounts (like its Google account) never reach a clone.
+        if (BlackBoxCore.get().isBlackProcess()
+                && !hasMethodHook(method.getName())
+                && !"asBinder".equals(method.getName())
+                && method.getDeclaringClass() != Object.class) {
+            Slog.w(TAG, "CloneApp: answered " + method.getName() + " inside clone (phone accounts hidden)");
+            replyError(args);
+            return defaultFor(method.getReturnType());
+        }
         return super.invoke(proxy, method, args);
+    }
+
+    static void replyError(Object[] args) {
+        if (args == null) return;
+        for (Object a : args) {
+            if (a instanceof IAccountManagerResponse) {
+                try {
+                    ((IAccountManagerResponse) a).onError(6, "Not available inside Clone App");
+                } catch (Throwable ignored) {
+                }
+                return;
+            }
+        }
+    }
+
+    static Object defaultFor(Class<?> rt) {
+        if (rt == void.class) return null;
+        if (rt == boolean.class) return false;
+        if (rt == int.class) return 0;
+        if (rt == long.class) return 0L;
+        if (rt == float.class) return 0f;
+        if (rt == double.class) return 0d;
+        if (rt == byte.class) return (byte) 0;
+        if (rt == short.class) return (short) 0;
+        if (rt == char.class) return (char) 0;
+        if (rt.isArray()) return java.lang.reflect.Array.newInstance(rt.getComponentType(), 0);
+        if (Map.class.isAssignableFrom(rt)) return new java.util.HashMap<>();
+        return null;
+    }
+
+    static boolean accountInClone(Account account) {
+        if (account == null) return false;
+        Account[] all = BAccountManager.get().getAccountsAsUser(account.type);
+        if (all == null) return false;
+        for (Account a : all) {
+            if (account.equals(a)) return true;
+        }
+        return false;
+    }
+
+    static Object first(Object[] args, Class<?> type) {
+        if (args == null) return null;
+        for (Object a : args) {
+            if (type.isInstance(a)) return a;
+        }
+        return null;
+    }
+
+    @ProxyMethod("hasFeatures")
+    public static class hasFeatures extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            IAccountManagerResponse response = (IAccountManagerResponse) first(args, IAccountManagerResponse.class);
+            Account account = (Account) first(args, Account.class);
+            if (response != null) {
+                Bundle b = new Bundle();
+                b.putBoolean(android.accounts.AccountManager.KEY_BOOLEAN_RESULT, accountInClone(account));
+                try {
+                    response.onResult(b);
+                } catch (Throwable ignored) {
+                }
+            }
+            return defaultFor(method.getReturnType());
+        }
+    }
+
+    @ProxyMethod("someUserHasAccount")
+    public static class someUserHasAccount extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            return accountInClone((Account) first(args, Account.class));
+        }
+    }
+
+    @ProxyMethod("hasAccountAccess")
+    public static class hasAccountAccess extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            return accountInClone((Account) first(args, Account.class));
+        }
+    }
+
+    @ProxyMethod("onAccountAccessed")
+    public static class onAccountAccessed extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            return null;
+        }
     }
 
     @ProxyMethod("getPassword")

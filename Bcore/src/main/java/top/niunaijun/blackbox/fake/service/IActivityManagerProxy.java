@@ -224,6 +224,11 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                     } catch (Throwable ignored) {
                     }
                 }
+                if (googleAuth && !googleInClone
+                        && top.niunaijun.blackbox.core.env.GoogleIsolation.isAccountAuthority((String) auth)) {
+                    Slog.w(TAG, "CloneApp: blocked clone from phone's Google account provider " + auth);
+                    return null;
+                }
                 if (auth.equals("settings")
                         || auth.equals("media")
                         || auth.equals("telephony")
@@ -345,6 +350,12 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             String resolvedType = (String) args[2];
             ResolveInfo resolveInfo = BlackBoxCore.getBPackageManager().resolveService(intent, 0, resolvedType, BActivityThread.getUserId());
             if (resolveInfo == null) {
+                String phoneGoogle = top.niunaijun.blackbox.core.env.GoogleIsolation
+                        .blockedPhoneGoogleTarget(intent, true);
+                if (phoneGoogle != null) {
+                    Slog.w(TAG, "CloneApp: blocked clone startService to phone's " + phoneGoogle);
+                    return null;
+                }
                 return method.invoke(who, args);
             }
 
@@ -476,6 +487,19 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             int userId = intent.getIntExtra("_B_|_UserId", -1);
             userId = userId == -1 ? BActivityThread.getUserId() : userId;
             ResolveInfo resolveInfo = BlackBoxCore.getBPackageManager().resolveService(intent, 0, resolvedType, userId);
+            if (resolveInfo == null && BlackBoxCore.get().isBlackProcess()) {
+                // Clone App: a clone must not bind the phone's own Google services / Play
+                // Store, which are signed in with the phone's Google account.
+                String phoneGoogle = top.niunaijun.blackbox.core.env.GoogleIsolation
+                        .blockedPhoneGoogleTarget(intent, true);
+                if (phoneGoogle != null) {
+                    Slog.w(TAG, "CloneApp: blocked clone bind to phone's " + phoneGoogle + ": " + intent);
+                    Class<?> rt = method.getReturnType();
+                    if (rt == boolean.class) return false;
+                    if (rt == long.class) return 0L;
+                    return 0;
+                }
+            }
             if (resolveInfo != null || AppSystemEnv.isOpenPackage(intent.getComponent())) {
                 Intent proxyIntent = BlackBoxCore.getBActivityManager().bindService(intent,
                         connection == null ? null : connection.asBinder(),

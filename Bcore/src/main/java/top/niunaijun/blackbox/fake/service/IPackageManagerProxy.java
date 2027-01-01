@@ -736,6 +736,20 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         }
     }
 
+    // Clone App: apps inside a clone space (like the clone's Play Store) get an
+    // installer that installs into that same clone space, never onto the phone.
+    @ProxyMethod("getPackageInstaller")
+    public static class GetPackageInstaller extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Object installer = ClonePackageInstaller.get();
+            if (installer != null) {
+                return installer;
+            }
+            return method.invoke(who, args);
+        }
+    }
+
     @ProxyMethod("getInstallerPackageName")
     public static class GetInstallerPackageName extends MethodHook {
         @Override
